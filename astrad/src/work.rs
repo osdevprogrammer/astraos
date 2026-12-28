@@ -73,6 +73,8 @@ pub fn work(what: &str, w: &Value, p: &Peer, say: &mut dyn FnMut(Value)) -> Out 
             // (what comes in packages is not part of it; the new system starts without them too)
             let _one = PACKS.lock().unwrap_or_else(|e| e.into_inner()); if let Err(e) = run("tpkg", &["update"], &mut |_| {}).and_then(|_| run("tpkg", &["upgrade", "-y"], say)) { log(&format!("packages: {e}")); } let _ = std::fs::write(FRESH, one.map(String::from).or_else(|| look().ok().and_then(|v| v["version"].as_str().map(String::from))).unwrap_or_default());
         }, say) }
+        // how large the picture is, where only the boot loader can say it
+        "screen.size" => { if !setup { sure(p, w)?; } crate::size::want(w["w"].as_u64().ok_or("what?")?, w["h"].as_u64().ok_or("what?")?).map(|_| Value::Null) }
         x if x.starts_with("rescue.") => { if !rescue && p.uid != 0 { return Err("This is for the Recovery Tool".into()); } crate::rescue::work(what, w, say) }
         "update.back" => { if !rescue { sure(p, w)?; } run("astra-update", &["rollback", "-y", "--last"], say) }
         // (a disk inside the computer is only touched by who knows the password)

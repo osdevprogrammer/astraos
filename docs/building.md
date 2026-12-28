@@ -49,6 +49,16 @@ Needs Linux or macOS with Python 3, Rust, `xorriso`, `clang`, `lld`, `llvm`, and
 
 To try it out: `python3 freetnu/tools/vm.py start build/image/astraOS-VERSION.iso --mem 6G`, or any virtual machine with 4 GB of memory.
 
+In QEMU the graphics card of the host can draw (Linux, with virglrenderer; on Arch the packages `qemu-hw-display-virtio-{gpu,gpu-gl,vga,vga-gl}` and `qemu-ui-gtk`: all of them, QEMU crashes when one is missing). Without `virtio-vga-gl` the processor draws everything.
+
+```sh
+qemu-system-x86_64 -M q35 -accel kvm -cpu host -smp 4 -m 6G \
+  -vga none -device virtio-vga-gl,blob=on,hostmem=1G,venus=on -display gtk,gl=on \
+  -device qemu-xhci -device usb-tablet -device usb-kbd -cdrom build/image/astraOS-VERSION.iso
+```
+
+`blob=on,hostmem=1G,venus=on` is for Vulkan and needs a host with a Vulkan driver; OpenGL works without it. In astraOS `eglinfo -B` names the card: `virgl (…)`, and not `llvmpipe`.
+
 ### For 64-bit ARM
 
 The same steps with `ASTRA_ARCH=aarch64` in front of `tools/universe.py`, `tools/miria.sh`, `tools/build.sh` and `image/build.py`. The results lie beside the others: `build/image-aarch64/astraOS-VERSION-aarch64.iso`. The kernel and the programs of FreeTNU are made with

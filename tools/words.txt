@@ -581,13 +581,10 @@ I have a copy of my important files
 I know that everything on this partition will be erased
 Changing the size
 Making room
-Making it start
 Preparing the disk
 Dividing the disk
 Looking at the disk
 Keeping what is yours
-Adding what games need
-Looking at it once more
 Closing the disk
 The disk could not be closed
 The new system cannot be opened
@@ -611,3 +608,16 @@ This password would be too easy to guess
 Too many tries. Wait a little.
 The connection was lost
 The server is not responding
+Creating the partitions
+Copying {}
+Downloading {}
+Checking {}
+Installing {}
+Connecting to {}
+Writing the startup files
+Checking the installed files
+Writing the last data to the disk
+The files could not be downloaded
+The installer downloads what Windows games need.
+astraOS can be installed without the internet. What Windows games need is then downloaded later.
+What Windows games need could not be added. astraOS downloads it by itself when it is connected to the internet.

@@ -7,6 +7,7 @@ starts the disk without the ISO.
 The computer is QEMU (with KVM if there is one), the stick is a USB one, and the
 buttons are pressed with a mouse. It ends well only if the installed disk starts
 by itself and shows its first screen. Pictures of every page are left in PICTURES.
+With --net the computer has a network (for the image of build.py --net); MEM=5G is its memory.
 With --beside there is something like Windows on the disk (tools/windisk.py): it
 has to be able to start afterwards, by choice and by itself, and to have its files.
 An image for 64-bit ARM (-aarch64 in its name) gets such a computer. With --look it
@@ -28,7 +29,7 @@ class Machine:
         self.dir, self.sock = dir, os.path.join(dir, "q")
         if os.path.exists(self.sock): os.remove(self.sock)
         a = ["qemu-system-aarch64", "-M", "virt,gic-version=3", "-device", f"virtio-gpu-pci,xres={W},yres={H}"] if ARM else ["qemu-system-x86_64", "-M", "q35", "-vga", "none", "-device", f"VGA,xres={W},yres={H},vgamem_mb=64"]
-        a += ["-m", "6G", "-smp", "4", "-display", "none", "-serial", "file:" + os.path.join(dir, "serial.txt"), "-qmp", f"unix:{self.sock},server=on,wait=off", "-device", "qemu-xhci", "-device", "usb-tablet", "-device", "usb-kbd", "-nic", "none"]
+        a += ["-m", os.environ.get("MEM", "6G"), "-smp", "4", "-display", "none", "-serial", "file:" + os.path.join(dir, "serial.txt"), "-qmp", f"unix:{self.sock},server=on,wait=off", "-device", "qemu-xhci", "-device", "usb-tablet", "-device", "usb-kbd", "-nic", "user,model=e1000e" if "--net" in sys.argv else "none"]
         a += ["-accel", "hvf" if HVF else "kvm", "-cpu", "host"] if KVM else ["-accel", "tcg,thread=multi", "-cpu", "cortex-a76" if ARM else "max"]
         # (one file, or the program and what it remembers)
         for i, f in enumerate(uefi or []): a += ["-drive", f"if=pflash,format=raw,unit={i},readonly={'off' if i else 'on'},file={f}"]
@@ -62,7 +63,7 @@ def save(p, to):
     return os.path.getsize(to)
 
 def firmware():
-    for f in ["/usr/share/AAVMF/AAVMF_CODE.fd", "/opt/homebrew/share/qemu/edk2-aarch64-code.fd", "/usr/share/qemu/edk2-aarch64-code.fd"] if ARM else ["/usr/share/ovmf/OVMF.fd", "/usr/share/OVMF/OVMF.fd", "/opt/homebrew/share/qemu/edk2-x86_64-code.fd", "/usr/share/qemu/edk2-x86_64-code.fd"]:
+    for f in ["/usr/share/AAVMF/AAVMF_CODE.fd", "/opt/homebrew/share/qemu/edk2-aarch64-code.fd", "/usr/share/qemu/edk2-aarch64-code.fd"] if ARM else ["/usr/share/ovmf/OVMF.fd", "/usr/share/OVMF/OVMF.fd", "/opt/homebrew/share/qemu/edk2-x86_64-code.fd", "/usr/share/qemu/edk2-x86_64-code.fd", "/usr/share/edk2/x64/OVMF.4m.fd"]:
         if os.path.exists(f): return [f]
     sys.exit("there is no UEFI for the machine (ovmf)")
 def remembers(d):

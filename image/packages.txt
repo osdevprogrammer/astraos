@@ -11,6 +11,8 @@ fprintd libfprint dbus fontconfig shared-mime-info desktop-file-utils gsettings-
 # the screen: drivers of Intel, AMD and NVIDIA (nouveau; NVIDIA's own on demand)
 x86_64: i915-firmware xe-firmware radeon-firmware amdgpu-firmware mesa-vulkan-intel mesa-vulkan-ati intel-media-driver
 mesa-dri-gallium mesa-gl mesa-egl mesa-gles mesa-gbm mesa-vulkan-swrast mesa-va-gallium mesa-utils vulkan-loader
+# (Vulkan in a virtual machine of QEMU, by the card of the host: venus. OpenGL there is in mesa-dri-gallium)
+x86_64: mesa-vulkan-virtio
 xwayland
 
 # sound, films, pictures, papers

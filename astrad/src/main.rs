@@ -12,6 +12,7 @@ mod parts;
 mod people;
 mod rescue;
 mod session;
+mod size;
 mod start;
 mod update;
 mod sock;

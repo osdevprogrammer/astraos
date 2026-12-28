@@ -2,7 +2,7 @@
 """Makes astraOS: the whole system as a tree and as an archive, the USB stick,
 and the bundle for updates.
 
-    image/build.py [--iso] [--bundle] [--options "..."] [--test]
+    image/build.py [--iso] [--net URL] [--bundle] [--options "..."] [--test]
 
 Needs a checkout of FreeTNU in ./freetnu or beside this one (FREETNU=path) with
 its kernel, its programs and drivers built, the packages (tools/universe.py) and
@@ -258,22 +258,37 @@ def beside(to):
         f = os.path.basename(idx[n]["Filename"]); shutil.copyfile(os.path.join(base.UNIVERSE_OUT, idx[n]["Filename"]), os.path.join(to, f)); o.append(f"{n} {f} {idx[n]['SHA256']}\n")
     open(os.path.join(to, "list"), "w").write("".join(o))
 
-def iso(more):
+def net(url):
+    """The small image (--net): what would lie beside the system is fetched from
+    `url` while it is installed. The system in it knows their sums and lengths
+    (astrad/src/install.rs), so the server need not be trusted. The files for the
+    server are left in OUT/net."""
+    import io, tarfile
+    if not url.startswith("https://"): sys.exit("--net: https:// only")
+    to = OUT + "/net"; shutil.rmtree(to, ignore_errors=True); beside(to); o = url.rstrip("/") + "\n"
+    for l in open(to + "/list"): n, f, s = l.split(); o += f"{n} {f} {s} {os.path.getsize(os.path.join(to, f))}\n"
+    if o.count("\n") < 2: sys.exit("--net: nothing lies beside this system")
+    shutil.copyfile(OUT + "/initrd.tar", OUT + "/initrd-net.tar")
+    with tarfile.open(OUT + "/initrd-net.tar") as t: dot = "./" if t.next().name.startswith(".") else ""
+    with tarfile.open(OUT + "/initrd-net.tar", "a", format=tarfile.GNU_FORMAT) as t:
+        i = tarfile.TarInfo(dot + "System/Library/Astra/net"); i.size = len(o.encode()); i.mode = 0o644; i.mtime = int(time.time()); t.addfile(i, io.BytesIO(o.encode()))
+
+def iso(more, small=False):
     # the newer Limine of FreeTNU's Makefile: it finds the drive it was started from on more
     # computers (Fast Boot, Ventoy without UEFI, drives that take no large reads)
     # (on ARM the older one: the new one does not start our kernel there)
-    lim = FREETNU + "/third_party/limine" + ("/new" if PC else ""); r = os.path.join(OUT, "iso"); shutil.rmtree(r, ignore_errors=True)
+    lim = FREETNU + "/third_party/limine" + ("/new" if PC else ""); r = os.path.join(OUT, "iso-net" if small else "iso"); shutil.rmtree(r, ignore_errors=True)
     for d in ["boot/limine", "EFI/BOOT"]: os.makedirs(os.path.join(r, d))
     a = art()
     shutil.copyfile(KERNEL, r + "/boot/freetnu")
-    subprocess.run([sys.executable, FREETNU + "/tools/pgzip.py", OUT + "/initrd.tar", r + "/boot/initrd.tar"], check=True)
+    subprocess.run([sys.executable, FREETNU + "/tools/pgzip.py", OUT + ("/initrd-net.tar" if small else "/initrd.tar"), r + "/boot/initrd.tar"], check=True)
     shutil.copyfile(a + "/start.png", r + "/boot/limine/start.png"); shutil.copyfile(a + "/start.splash", r + "/boot/start.splash")
     open(r + "/boot/limine/limine.conf", "w").write(limine(f"{OPTIONS} astra.live{' ' + more if more else ''}", ["initrd.tar", "start.splash"]))
     for f in ["limine-bios.sys", "limine-bios-cd.bin"] if PC else []: shutil.copy(f"{lim}/{f}", r + "/boot/limine/")
     shutil.copy(lim + "/limine-uefi-cd.bin", r + "/boot/limine/")
     for f in ["BOOTX64.EFI", "BOOTIA32.EFI"] if PC else [EFI]: shutil.copy(f"{lim}/{f}", r + "/EFI/BOOT/")
-    beside(r + "/packs")
-    out = os.path.join(OUT, f"astraOS-{VERSION}{SUFFIX}.iso")
+    if not small: beside(r + "/packs")
+    out = os.path.join(OUT, f"astraOS-{VERSION}{SUFFIX}{'-netinstall' if small else ''}.iso")
     subprocess.run(["xorriso", "-as", "mkisofs", "-R", "-r", "-J", "-V", "ASTRAOS", *(["-b", "boot/limine/limine-bios-cd.bin", "-no-emul-boot", "-boot-load-size", "4", "-boot-info-table", "-hfsplus", "-apm-block-size", "2048"] if PC else []),
                     "--efi-boot", "boot/limine/limine-uefi-cd.bin", "-efi-boot-part", "--efi-boot-image", "--protective-msdos-label", r, "-o", out], check=True, stderr=subprocess.DEVNULL)
     if PC: subprocess.run([lim + "/limine", "bios-install", out], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -312,11 +327,12 @@ fi
     print(f"{out} ({os.path.getsize(out) >> 20} MiB)")
 
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser(); ap.add_argument("--iso", action="store_true"); ap.add_argument("--bundle", action="store_true"); ap.add_argument("--no-stage", action="store_true"); ap.add_argument("--options", default=""); ap.add_argument("--test", action="store_true"); a = ap.parse_args()
+    ap = argparse.ArgumentParser(); ap.add_argument("--iso", action="store_true"); ap.add_argument("--bundle", action="store_true"); ap.add_argument("--net", metavar="URL"); ap.add_argument("--no-stage", action="store_true"); ap.add_argument("--options", default=""); ap.add_argument("--test", action="store_true"); a = ap.parse_args()
     if not a.no_stage: stage(a.test)
     needed()
     # where the bootloader of an installed system takes its settings from (disk.install)
     if a.iso: iso(a.options)
+    if a.net: net(a.net); iso(a.options, True)
     if a.bundle:
         if a.test: sys.exit("an update is never made of a test system")
         bundle()
