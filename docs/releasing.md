@@ -1,17 +1,17 @@
 # Making a version known
 
-Computers with astraOS look at `https://github.com/tnuproject/astraos/releases/latest/download/stable.manifest`. It names the newest version, its files and their sums; `stable-aarch64.manifest` does the same for 64-bit ARM. They believe it only if `stable.manifest.sig` was made with the key whose public half is `assets/release/astraos.pub`, so a stolen GitHub account cannot give anything to anybody.
+Computers with astraOS look at `https://github.com/osdevprogrammer/astraos/releases/latest/download/stable.manifest`. It names the newest version, its files and their sums; `stable-aarch64.manifest` does the same for 64-bit ARM. They believe it only if `stable.manifest.sig` was made with the key whose public half is `assets/release/astraos.pub`, so a stolen GitHub account cannot give anything to anybody.
 
 1. Set the version in `Cargo.toml` (`27.1.0` is shown as 27.1) and write what is new into `docs/releases/27.1.txt`.
 2. Run `python3 tools/licences.py` if a library or a package has changed.
 3. Commit, tag and push:
 
    ```sh
-   git tag v27.1 && git push origin main v27.1
+   git tag v27.1 && git push origin tnu-astraos v27.1
    ```
 
    A tag that is out stays where it is. When something is added to a version after its tag, and before it came out, the next tag has a number at its end: `v27.1-2`. The version stays 27.1, and in step 5 it is `tools/sign.sh 27.1-2`.
-4. GitHub builds everything for both kinds of processors, installs it in virtual machines and leaves a draft of the release with the two ISOs, the two bundles for updates and their sums. Look at the pictures of the run.
+4. GitHub builds everything for both kinds of processors, installs it in virtual machines and leaves a draft of the release with the two ISOs, the small one that installs over the network, the two bundles for updates and their sums. Look at the pictures of the run.
 5. On the computer that has `keys/astraos-ota.key`:
 
    ```sh

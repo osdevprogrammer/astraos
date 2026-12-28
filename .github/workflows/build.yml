@@ -11,12 +11,13 @@
 #   signs and publishes by itself.
 name: build
 on:
-  push: { branches: [main], tags: ["v*"], paths-ignore: ["docs/**", "**.md"] }
+  push: { branches: [tnu-astraos], tags: ["v*"], paths-ignore: ["docs/**", "**.md"] }
   pull_request:
   workflow_dispatch:
 concurrency: { group: "build-${{ github.event_name }}-${{ github.ref }}", cancel-in-progress: "${{ !startsWith(github.ref, 'refs/tags/') }}" }
 permissions: { contents: read }
-env: { RUST: "1.100.1", CARGO_TERM_COLOR: never }
+# (where the small image, -netinstall, fetches what Windows games need: image/build.py --net)
+env: { RUST: "1.100.1", CARGO_TERM_COLOR: never, NET: "https://sites.lookie.me.uk/astraos-net/packs" }
 jobs:
   test:
     runs-on: ubuntu-24.04
@@ -127,8 +128,17 @@ jobs:
       - name: The image
         id: image
         run: |
-          python3 image/build.py --iso --bundle; rm -f keys/astraos-apps.key
-          mkdir -p out; mv build/image*/"$FILE.iso" build/image*/"$FILE.tnuup" out/; (cd out && sha256sum astraOS-* > "SHA256SUMS-$ASTRA_ARCH" && cat SHA256SUMS-* && ls -la)
+          net=; [ "$ASTRA_ARCH" != x86_64 ] || net="--net $NET"
+          python3 image/build.py --iso --bundle $net; rm -f keys/astraos-apps.key
+          mkdir -p out; mv build/image*/"$FILE.iso" build/image*/"$FILE.tnuup" out/; [ -z "$net" ] || mv "build/image/$FILE-netinstall.iso" out/; (cd out && sha256sum astraOS-* > "SHA256SUMS-$ASTRA_ARCH" && cat SHA256SUMS-* && ls -la)
+      # it has to fit on a CD, and the server has to have the very packages it asks for
+      - name: Can the small image fetch what it needs?
+        id: net
+        if: ${{ !cancelled() && steps.image.outcome == 'success' && matrix.arch == 'x86_64' }}
+        run: |
+          [ "$(stat -c %s "out/$FILE-netinstall.iso")" -lt 700000000 ]
+          while read -r n f s; do echo "$n"; curl -fsSL --retry 3 "$NET/$f" | sha256sum | grep -q "^$s " || { echo "$NET/$f is missing, or another one than this version needs"; exit 1; }; done < build/image/net/list
+          sudo chmod 666 /dev/kvm || true; python3 tools/tryiso.py "out/$FILE-netinstall.iso" pictures/net --bios --net
       - name: Does it start?
         id: starts
         if: ${{ matrix.arch == 'x86_64' }}
@@ -172,7 +182,7 @@ jobs:
         with: { name: "${{ env.FILE }}", path: out, retention-days: 7, compression-level: 0 }
       # (no release, not even a draft, of what cannot be installed. A draft may be made
       # of a version whose first pictures here were empty: whoever signs it looks at them)
-      - if: ${{ !cancelled() && (steps.image.outcome != 'success' || steps.installs.outcome != 'success' || steps.beside.outcome == 'failure' || steps.ventoy.outcome == 'failure') }}
+      - if: ${{ !cancelled() && (steps.image.outcome != 'success' || steps.installs.outcome != 'success' || steps.beside.outcome == 'failure' || steps.ventoy.outcome == 'failure' || steps.net.outcome == 'failure') }}
         run: exit 1
 
   release:
@@ -190,7 +200,7 @@ jobs:
         run: |
           T=$GITHUB_REF_NAME; V=${T#v}; V=${V%-[0-9]*}; if [ "$(gh release view "$T" --json isDraft -q .isDraft 2>/dev/null)" = false ]; then echo "$V is out already"; exit 1; fi
           if [ -e out/unsure ]; then unset ASTRA_OTA_KEY; rm out/unsure; fi
-          cd out; cat SHA256SUMS-* > SHA256SUMS; rm SHA256SUMS-*; sha256sum -c SHA256SUMS; [ "$(wc -l < SHA256SUMS)" = 4 ]; cd ..; ls -la out
+          cd out; cat SHA256SUMS-* > SHA256SUMS; rm SHA256SUMS-*; sha256sum -c SHA256SUMS; [ "$(wc -l < SHA256SUMS)" = 5 ]; cd ..; ls -la out
           gh release view "$T" >/dev/null 2>&1 || gh release create "$T" --draft --verify-tag --title "astraOS $V" --notes-file "docs/releases/$V.txt"
           if [ -n "$ASTRA_OTA_KEY" ]; then
             rustup toolchain install $RUST --profile minimal && rustup default $RUST

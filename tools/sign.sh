@@ -24,4 +24,4 @@ for a in x86_64 aarch64; do
 done
 gh release upload "v$t" --clobber $files
 gh release edit "v$t" --draft=false --latest
-echo "astraOS $v is out: https://github.com/tnuproject/astraos/releases/tag/v$t"
+echo "astraOS $v is out: https://github.com/osdevprogrammer/astraos/releases/tag/v$t"
