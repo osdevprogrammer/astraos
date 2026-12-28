@@ -6,10 +6,9 @@
 
 **A desktop operating system that is friendly, fast and open.**
 
-[Website](https://astraos.it) · [Download](https://github.com/tnuproject/astraos/releases/latest) · [Make an app](https://developer.astraos.it) · [Discord](https://discord.astraos.it/)
+[Website](https://astraos.it) · [Download](https://github.com/osdevprogrammer/astraos/releases/latest) · [Make an app](https://developer.astraos.it) · [Discord](https://discord.astraos.it/)
 
-[![build](https://github.com/tnuproject/astraos/actions/workflows/build.yml/badge.svg)](https://github.com/tnuproject/astraos/actions/workflows/build.yml)
-[![release](https://img.shields.io/github/v/release/tnuproject/astraos?label=release)](https://github.com/tnuproject/astraos/releases/latest)
+[![release](https://img.shields.io/github/v/release/osdevprogrammer/astraos?label=release)](https://github.com/osdevprogrammer/astraos/releases/latest)
 [![licence](https://img.shields.io/badge/licence-GPL--3.0--or--later-blue)](LICENSE)
 
 <img src="docs/pictures/desktop.jpg" alt="The desktop of astraOS">
@@ -35,9 +34,9 @@ astraOS runs on the [FreeTNU](https://github.com/tnuproject/freetnu) kernel and 
 
 You need a 64-bit PC (Intel or AMD, from about 2013 on) with 4 GB of memory, a USB stick of 8 GB and an internet connection for the setup.
 
-With AMD graphics the processor draws the desktop for now. The driver of the card is there, but it has not been seen working on enough computers: it can be switched on in *Settings › Display*. If you try it, [tell us](https://github.com/tnuproject/astraos/issues) how it goes.
+With AMD graphics the processor draws the desktop for now. The driver of the card is there, but it has not been seen working on enough computers: it can be switched on in *Settings › Display*. If you try it, [tell us](https://github.com/osdevprogrammer/astraos/issues) how it goes.
 
-1. Download the ISO from the [latest release](https://github.com/tnuproject/astraos/releases/latest): `astraOS-VERSION.iso`. (`astraOS-VERSION-aarch64.iso` is for [64-bit ARM](#on-64-bit-arm).)
+1. Download the ISO from the [latest release](https://github.com/osdevprogrammer/astraos/releases/latest): `astraOS-VERSION.iso`. (`astraOS-VERSION-aarch64.iso` is for [64-bit ARM](#on-64-bit-arm).)
 2. Write it to the stick with [balenaEtcher](https://etcher.balena.io), Rufus (in DD mode) or `dd`. This erases the stick.
 3. Start the computer from the stick. You can try astraOS first; **Install astraOS** puts it on the disk.
 
@@ -56,14 +55,14 @@ From then on it keeps itself up to date from the releases of this repository.
 
 `astraOS-VERSION-aarch64.iso` is a first version for ARM. It is tried in virtual machines of QEMU with UEFI, which UTM on a Mac with Apple silicon uses too. Give the machine 4 GB of memory, a disk of 30 GB, the ISO as a USB drive and `virtio-gpu-pci` as its display.
 
-A Raspberry Pi, a laptop with Snapdragon or a phone needs drivers that [FreeTNU](https://github.com/tnuproject/freetnu) does not have yet. If you try astraOS on such a board, [tell us](https://github.com/tnuproject/astraos/issues) how far it gets.
+A Raspberry Pi, a laptop with Snapdragon or a phone needs drivers that [FreeTNU](https://github.com/tnuproject/freetnu) does not have yet. If you try astraOS on such a board, [tell us](https://github.com/osdevprogrammer/astraos/issues) how far it gets.
 
 Programs for Windows, Steam and NVIDIA's own driver exist only for Intel and AMD processors. Linux programs (.deb, AppImage, Flatpak) work when they are made for ARM.
 
 ## Build it
 
 ```sh
-git clone https://github.com/tnuproject/astraos && cd astraos
+git clone -b tnu-astraos https://github.com/osdevprogrammer/astraos && cd astraos
 cargo test --workspace            # on macOS add: --exclude astrad
 tools/look.sh                     # pictures of the desktop and its apps, in build/look
 ```
@@ -88,7 +87,7 @@ The online services (astraID, the Market, the website) are run by us and are not
 
 ## Take part
 
-Ideas, faults and translations are welcome in the [issues](https://github.com/tnuproject/astraos/issues) and on [Discord](https://discord.astraos.it/). Before you send code, read [CONTRIBUTING.md](CONTRIBUTING.md).
+Ideas, faults and translations are welcome in the [issues](https://github.com/osdevprogrammer/astraos/issues) and on [Discord](https://discord.astraos.it/). Before you send code, read [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licence
 
