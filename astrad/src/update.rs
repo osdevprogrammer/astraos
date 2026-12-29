@@ -60,10 +60,11 @@ fn bring(urls: &mut Vec<String>, to: &Path, all: u64, gone: Duration, held: &dyn
 fn conf(k: &str) -> String { std::fs::read_to_string("/etc/astra-update.conf").unwrap_or_default().lines().find_map(|l| l.strip_prefix(&format!("{k}=")).map(|v| v.trim().to_string())).unwrap_or_default() }
 fn field(t: &str, k: &str) -> String { t.lines().find_map(|l| l.strip_prefix(&format!("{k}:")).map(|v| v.trim().to_string())).unwrap_or_default() }
 
-/// Where one version is, when the server is the page of a project at GitHub (which has the newest under "latest"):
-/// the front of its address, and the same with a tag.
+/// Where the list of all versions is, and the front of the address of one of them (its tag follows). The newest is at
+/// the address of the server itself. At GitHub it is the page of a project; any other server has the same list as
+/// versions.json, and each version in a folder that is called like its tag.
 fn places(server: &str) -> Option<(String, String)> {
-    let p = server.trim_end_matches('/').strip_prefix("https://github.com/")?.strip_suffix("/releases/latest/download")?; if p.split('/').count() != 2 { return None; }
+    let s = server.trim_end_matches('/'); let Some(p) = s.strip_prefix("https://github.com/") else { return s.starts_with("https://").then(|| (format!("{s}/versions.json"), format!("{s}/"))) }; let p = p.strip_suffix("/releases/latest/download")?; if p.split('/').count() != 2 { return None; }
     Some((format!("https://api.github.com/repos/{p}/releases?per_page=100"), format!("https://github.com/{p}/releases/download/")))
 }
 fn numbered(v: &str) -> bool { !v.is_empty() && v.len() < 20 && v.split('.').all(|x| !x.is_empty() && x.bytes().all(|c| c.is_ascii_digit())) }
@@ -119,7 +120,7 @@ pub fn go(again: bool, one: Option<&str>, look: &dyn Fn() -> Out, install: &mut 
 mod tests {
     use super::*;
     #[test] fn one_of_them() {
-        let (a, b) = places("https://github.com/some/thing/releases/latest/download/").unwrap(); assert_eq!((a.as_str(), b.as_str()), ("https://api.github.com/repos/some/thing/releases?per_page=100", "https://github.com/some/thing/releases/download/")); assert!(places("https://example.org/up").is_none() && places("https://github.com/some/releases/latest/download").is_none());
+        let (a, b) = places("https://github.com/some/thing/releases/latest/download/").unwrap(); assert_eq!((a.as_str(), b.as_str()), ("https://api.github.com/repos/some/thing/releases?per_page=100", "https://github.com/some/thing/releases/download/")); assert_eq!(places("https://example.org/up/"), Some(("https://example.org/up/versions.json".into(), "https://example.org/up/".into()))); assert!(places("").is_none() && places("http://example.org/up").is_none() && places("https://github.com/some/releases/latest/download").is_none());
         assert_eq!((of_tag("v27.0.8-2"), of_tag("v27.0.8"), of_tag("v27.0.8-beta"), of_tag("v27.0.8-"), of_tag("words-1")), (Some("27.0.8"), Some("27.0.8"), None, None, None)); assert!(numbered("27.0.6") && !numbered("27.0.6/../x") && !numbered("") && !numbered("27..1"));
         let f = |n: &str| json!({ "name": n, "size": 7 }); let rel = |v: &str, l: Vec<Value>| json!({ "tag_name": v, "published_at": "2026-12-27T11:22:35Z", "assets": l });
         let all = json!([rel("v27.0.3", vec![f("astraOS-27.0.3.tnuup"), f("stable.manifest"), f("stable.manifest.sig")]), rel("v27.0.10", vec![f("astraOS-27.0.10.tnuup"), f("astraOS-27.0.10-aarch64.tnuup"), f("stable.manifest"), f("stable.manifest.sig"), f("stable-aarch64.manifest"), f("stable-aarch64.manifest.sig")]), rel("words-1", vec![]), rel("v27.0.2", vec![f("astraOS-27.0.2.tnuup"), f("stable.manifest")])]);

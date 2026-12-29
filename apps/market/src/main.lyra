@@ -1,6 +1,7 @@
 app "Market"
 
-// Three kinds of apps are here: "ours" are .apkg from our server, "flat" come
+// Three kinds of apps are here: "ours" are .apkg from our server (a copy of its
+// lists and files lies where assets/files.txt says: tools/market.py), "flat" come
 // from Flathub (they live in the person's own folder, so nobody needs the
 // rights of the administrator), "pack" are a few packages of the system.
 state page = "home"           // home, cat, linux, updates, mine, found
@@ -24,7 +25,7 @@ let HUB = "https://flathub.org/api/v2/"
 var packs = []
 var arm = false                // a 64-bit ARM processor: not all of Flathub is made for it
 
-on start { have_(); arm = (try process.run(["uname", "-m"]).text ?? "").trim() == "aarch64"; packs = try files.read("/System/Library/Astra/linux/packs.json").json() ?? []; if packs.empty { packs = try files.read(app.env("ASTRA_ASSETS") + "/linux/packs.json").json() ?? [] }; packs = packs.filter { it.hidden != true and (it.card == none or cardThere(it.card, it.from ?? "")) }.map({ it.merge([name: t(it.name), about: t(it.about), long: t(it.long ?? "")]) }); site = try link("site") ?? ""; first_() }
+on start { have_(); arm = (try process.run(["uname", "-m"]).text ?? "").trim() == "aarch64"; packs = try files.read("/System/Library/Astra/linux/packs.json").json() ?? []; if packs.empty { packs = try files.read(app.env("ASTRA_ASSETS") + "/linux/packs.json").json() ?? [] }; packs = packs.filter { it.hidden != true and (it.card == none or cardThere(it.card, it.from ?? "")) }.map({ it.merge([name: t(it.name), about: t(it.about), long: t(it.long ?? "")]) }); site = files_(); first_() }
 on active { have_(); if stranger and home == none { spawn { first_() } } }
 on open(l) { for f in l {
     if f.starts("send:") { sending = [file: f.after("send:"), notes: "", state: ""] }
@@ -43,7 +44,13 @@ func link(do_, with = none) { return board.ask("id", [do: do_, with: with]) }
 state stranger = false
 func signIn() { board.launch("settings", ["page:id"]) }
 func why(e) { stranger = e == "device" and (try link("look") ?? none)?.me == none; return stranger ? t("Sign in with your astraID to use the Market. Your computer is activated as soon as you do.") : e == "device" ? t("This computer is not activated. See Settings, Activation.") : e == "out" ? t("Sign in with your astraID in Settings first.") : t(e) }
-func first_() { wrong = ""; try { home = link("get", [path: "/api/market/home"]) } catch e { wrong = why(e) } }
+/// Where the lists and the apps are.
+func files_() { return ((try files.read("/System/Library/Astra/files.txt") ?? none) ?? (try files.read(app.env("ASTRA_ASSETS") + "/files.txt") ?? "")).trim() + "/market" }
+/// All of ours. They are read once; `anew`: again.
+state all = none
+func all_(anew = false) { if all == none or anew { all = http.json(site + "/apps.json").map({ it.merge([kind: "ours"]) }) }; return all }
+func lost(e) { return t("The server is not responding") }
+func first_() { wrong = ""; try { let l = all_(true); let h = http.json(site + "/home.json"); let named = { ids in ids.map({ i in l.find({ it.id == i }) }).filter({ it != none }) }; home = [first: named(h.first), new: named(h.new), top: named(h.top)] } catch e { wrong = lost(e) } }
 func pic(p) { return p == none or p == "" ? "app" : p.starts("http") ? p : site + p }
 /// Icons have one shape here: those of Linux lie on a base, ours have it.
 func iconOf(a) { return a.kind == "ours" ? (a.icon ?? "").starts("/common/") ? pic(a.icon) : "shape:" + pic(a.icon) : (a.icon ?? "").starts("plate:") or not (a.icon ?? "/").has("/") ? a.icon : a.icon == none ? "app" : "plate:" + a.icon }
@@ -69,14 +76,19 @@ func hub(what) {
 func seek() {
     let q = find.trim(); if q.count < 2 { return }; sleep(0.3); if q != find.trim() { return }
     let key = "find " + q; page = "found"; if apps[key] != none { return }
-    let a = try link("get", [path: "/api/market/apps?q=" + q.url()]) ?? []; let l = try http.json(HUB + "search", body: [query: q, filters: []]).hits.filter({ made_(it) }).map({ card_(it) }) ?? []
+    let a = (try all_() ?? []).filter({ a in a.name.like(q) or (a.about ?? "").like(q) or (a.author ?? "").like(q) or (a.names ?? [:]).values().some({ it.like(q) }) or (a.words ?? []).some({ it.like(q) }) }); let l = try http.json(HUB + "search", body: [query: q, filters: []]).hits.filter({ made_(it) }).map({ card_(it) }) ?? []
     let p = packs.filter({ it.name.like(q) or it.about.like(q) }).map({ it.merge([kind: "pack"]) })
     apps[key] = [ours: a.map({ it.merge([kind: "ours"]) }), linux: p.addAll(l).unique().slice(0, 40)]
 }
-func shelf(c) { let k = "cat " + c; if apps[k] == none { try { apps[k] = link("get", [path: "/api/market/apps?cat=" + c]).map({ it.merge([kind: "ours"]) }) } catch e { wrong = why(e) } } }
+func shelf(c) { let k = "cat " + c; if apps[k] == none { try { apps[k] = all_().filter({ it.category == c }) } catch e { wrong = lost(e) } } }
 func show(a) { look = a; spawn { more_(a) } }
 func more_(a) {
-    if a.kind == "ours" { try { let d = link("get", [path: "/api/market/app/" + a.id]); if look?.id == a.id { look = a.merge(d).merge([full: true]) } } catch e { if look?.id == a.id { look = a.merge([full: true, wrong: why(e)]) } } }
+    if a.kind == "ours" { try {
+        let d = all_().find({ it.id == a.id }); if d == none { throw t("Not available in the Market") }
+        // (what people say about it is only at the server, which may be away)
+        let r = try link("get", [path: "/api/market/app/" + a.id]) ?? none; let said = r == none ? [:] : [stars: r.stars, rated: r.rated, said: r.said, mine: r.mine]
+        if look?.id == a.id { look = a.merge(d).merge(said).merge([full: true]) }
+    } catch e { if look?.id == a.id { look = a.merge([full: true, wrong: all == none ? lost(e) : t(e)]) } } }
     else if a.kind == "flat" { try {
         let d = http.json(HUB + "appstream/" + a.id); let s = try http.json(HUB + "summary/" + a.id) ?? [:]
         let shots = (d.screenshots ?? []).map({ x in (x.sizes ?? []).sortBy({ s in abs((s.width ?? "0").number() - 1200) }).first?.src }).filter({ it != none })

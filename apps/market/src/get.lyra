@@ -21,10 +21,10 @@ func live_() { let l = jobs.keys().filter({ jobs[it]?.part != none }); if l.empt
 /// One of ours: fetched, compared with the sum that the server says, put in
 /// place of the old one in a single step.
 func getOurs(a) {
-    let d = a.file != none ? a : link("get", [path: "/api/market/app/" + a.id]); let dir = files.path("~/Applications"); files.make(dir)
-    let new = dir + "/." + a.id + ".new"; var on = true
-    spawn { while on { let n = (try files.info(dir + "/." + a.id + ".part")?.size ?? 0) ?? 0; if d.size > 0 { job(a.id, min(0.97, n / d.size), "Downloading…"); live_() }; sleep(0.25) } }
-    try { link("save", [path: d.file, file: new]) } catch e { on = false; throw e }
+    let d = a.file != none ? a : all_().find({ it.id == a.id }); if d == none { throw t("Not available in the Market") }; let dir = files.path("~/Applications"); files.make(dir)
+    let new = dir + "/." + a.id + ".new"; let part = new + ".part"; try { files.delete(part) } catch e { }; var on = true
+    spawn { while on { let n = (try files.info(part)?.size ?? 0) ?? 0; if d.size > 0 { job(a.id, min(0.97, n / d.size), "Downloading…"); live_() }; sleep(0.25) } }
+    try { http.save(site + d.file, to: new) } catch e { on = false; throw e }
     on = false; job(a.id, 0.98, "Checking…")
     let s = process.run(["sha256sum", new]); if d.sum != "" and s.text.before(" ") != d.sum { files.delete(new); throw t("The download could not be verified. Try again.") }
     let old = have[a.id]; let to = old != none and not old.system ? old.path : dir + "/" + (d.name ?? a.id).replace("/", "-") + ".apkg"
@@ -76,7 +76,7 @@ func start(a) { let h = of(a); if a.kind == "pack" and a.desktop == "" { board.l
 // ---- what is new
 func newer() {
     let l = []; let mine = have.values().filter({ it != none and it.kind == "ours" and not it.system and it.version != none })
-    try { if not mine.empty { for x in link("get", [path: "/api/market/updates?have=" + mine.map({ it.id + ":" + it.version }).join(",").url()]).filter({ app.fits(it.needs ?? "") }) { l.add(x.merge([kind: "ours"])) } } } catch e { wrong = why(e) }
+    try { if not mine.empty { for x in all_(true).filter({ older(it, have[it.id]) }) { l.add(x.merge([notes: (x.versions ?? []).first?.notes ?? ""])) } } } catch e { wrong = lost(e) }
     if process.has("flatpak") and have.values().some({ it?.kind == "flat" }) { let r = process.run(["flatpak", "remote-ls", "--user", "--updates", "--app", "--columns=application,version"]); for x in r.text.lines() { let w = x.trim().split("\t"); if w[0].has(".") and have[w[0]] != none { l.add([kind: "flat", id: w[0], name: have[w[0]].name, icon: have[w[0]].icon, version: w[1] ?? "", notes: ""]) } } }
     news = l; board.badge(l.count)
 }

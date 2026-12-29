@@ -36,9 +36,11 @@ VERSION = VERSION[1] if VERSION[2] == "0" else f"{VERSION[1]}.{VERSION[2]}"
 VERSION = os.environ.get("ASTRA_VERSION") or VERSION  # (only to try an update out)
 SITE = open(ROOT + "/assets/site.txt").read().strip()
 SOURCE = open(ROOT + "/assets/source.txt").read().strip()
-# (has copies of the ISO and of the bundle for updates, and is faster: tools/cdn.py)
-MIRROR = open(ROOT + "/assets/mirror.txt").read().strip()
-UPDATES = f"# where new versions of astraOS come from\nChannel=stable\nServer={SOURCE}/releases/latest/download\nMirror={MIRROR}\nAutoCheck=no\n"
+# new versions, the packages and the apps of the Market (tools/lookie.py puts them there)
+FILES = open(ROOT + "/assets/files.txt").read().strip()
+UPDATES = f"# where new versions of astraOS come from\nChannel=stable\nServer={FILES}/updates\nMirror=\nAutoCheck=no\n"
+# (those for 64-bit ARM are not there yet: they stay where FreeTNU has them from)
+PACKAGES = f"# repo <name> <url> [suite] [options]\n#\n# universev2, a copy of it. The list is signed (keys: /etc/tpkg/keys), and it has the\n# sum of every package.\nrepo universe {FILES}/universe stable\n\n# Packages that came with the system.\nrepo local file:///var/tpkg/repo stable [trusted]\n"
 # where FreeTNU, the ground of it all, has its own from (tnu-update)
 GROUND = "# where new versions of FreeTNU come from (those of astraOS: astra-update.conf)\nChannel=stable\nServer=https://github.com/tnuproject/freetnu/releases/latest/download\nAutoCheck=no\n"
 
@@ -143,6 +145,7 @@ def dress(test):
     os.symlink("tnu-update", path("usr/sbin/astra-update"))
     # (a name of its own: an update puts it on computers that have the older file beside it, and it is read after that one)
     write("etc/sysctl.d/20-astra.conf", "# Short turns, quick wake-ups: a desktop. docs/kernel-profiles.md of FreeTNU\nkernel.profile = desktop\n")
+    if PC: write("etc/tpkg/sources.list", PACKAGES)
     write("etc/astra-update.conf", UPDATES); write("etc/tnu-update.conf", GROUND)
     write("etc/astra-update/keys/astraos.pub", open(ROOT + "/assets/release/astraos.pub").read())
     # nobody is here yet, and nobody can sign in as root
