@@ -89,6 +89,14 @@ pub fn run(w: &Value, say: Say) -> Res<Value> {
 fn step(say: Say, t: &str, k: f64) { say(json!({ "text": t, "part": k })); }
 /// The same with a name for the {} in the words.
 fn step_of(say: Say, t: &str, of: &str, k: f64) { say(json!({ "text": t, "of": of, "part": k })); }
+/// What the kernel says while it writes the system: how many files, how much, and which one now.
+const PROGRESS: &str = "/proc/driver/install";
+fn copied(t: &str, from: f64, to: f64) -> Option<Value> {
+    let two = |k: &str| -> Option<(u64, u64)> { let mut l = t.lines().find_map(|l| l.strip_prefix(k))?.split_whitespace().map(|x| x.parse().ok()); Some((l.next()??, l.next()??)) };
+    let ((f, files), (n, all)) = (two("files:")?, two("bytes:")?); let now = t.lines().find_map(|l| l.strip_prefix("now:")).unwrap_or("").trim(); if all == 0 || files == 0 { return None; } let part = from + (to - from) * (n as f64 / all as f64).min(1.0);
+    // (the files are there; the folders and the list of what is where come last)
+    if f >= files && now.is_empty() { return Some(json!({ "text": "Writing the last data to the disk", "part": part })); } Some(json!({ "text": "Copying astraOS", "bytes": some(n, all), "files": some(f, files), "now": now, "part": part }))
+}
 /// A package as people know it, from the name of its file.
 fn called(file: &str) -> String { let n = file.rsplit('/').next().unwrap_or(file).split('_').next().unwrap_or(file); match n { "protontnu" => "Proton".into(), "glibc-runtime" => "glibc (64-bit)".into(), "glibc-runtime-32" => "glibc (32-bit)".into(), n => n.into() } }
 /// Something of all of it, never more than all.
@@ -132,7 +140,7 @@ fn fill(dev: &str, f: &File, b: &disks::Part, r: &disks::Part, whole: Option<&st
     let over = format!("{WORK}/over"); let _ = fs::remove_dir_all(&over); put(&format!("{over}/etc/machine-id"), format!("{}\n", number()?).as_bytes())?; put(&format!("{over}/etc/fstab"), fstab(&id, &b.uuid.to_lowercase()).as_bytes())?; if crate::start::windows() { put(&format!("{over}/etc/adjtime"), b"0.0 0 0.0\n0\nLOCAL\n")?; } put(&format!("{over}/.whiteout"), b"/etc/machine-id\n/var/log/astra\n/var/lib/astra/device\n/run/astra-live\n")?;
     step(say, "Copying astraOS", 0.03); let all = tops().iter().map(|t| size_of(&Path::new("/").join(t))).sum::<u64>() + size_of(Path::new("/var")); let from = written(dev); let (a, o) = (std::ffi::CString::new(format!("PARTUUID={id}")).unwrap(), std::ffi::CString::new(over).unwrap());
     // (the third is a password to encrypt the disk with: without a word about it the kernel would take whatever lies in that register)
-    let r = wait(move || { let r = unsafe { libc::syscall(506, a.as_ptr(), o.as_ptr(), std::ptr::null::<libc::c_char>()) }; if r < 0 { Err(std::io::Error::last_os_error()) } else { Ok(()) } }, || { let n = written(dev).saturating_sub(from); say(json!({ "text": "Copying astraOS", "bytes": some(n, all), "part": 0.03 + 0.52 * (n as f64 / all.max(1) as f64).min(1.0) })) })?;
+    let r = wait(move || { let r = unsafe { libc::syscall(506, a.as_ptr(), o.as_ptr(), std::ptr::null::<libc::c_char>()) }; if r < 0 { Err(std::io::Error::last_os_error()) } else { Ok(()) } }, || { if let Some(x) = copied(&text(PROGRESS), 0.03, 0.55) { return say(x); } let n = written(dev).saturating_sub(from); say(json!({ "text": "Copying astraOS", "bytes": some(n, all), "part": 0.03 + 0.52 * (n as f64 / all.max(1) as f64).min(1.0) })) })?;
     r.map_err(e("The system could not be copied to the disk"))?; f.sync_all().map_err(e("The disk could not be written"))?;
     let _ = label(&root, NAME); let mut h = Held(vec![]); let at = format!("{WORK}/root"); h.mount(&root, &at, &["-t", "ext4"]).map_err(e("The new system cannot be opened"))?; let _ = fs::create_dir_all(format!("{at}/boot/efi")); untried(&at); packs(&at, &mut h, say, 0.56, 0.86)?;
     step(say, "Writing the startup files", 0.88); disk::format(&boot, "fat", "ESP", (0, 0))?; start(&boot, &id, &mut h)?; if let Some(d) = whole { bios(d)?; }
@@ -217,6 +225,8 @@ fn packs(at: &str, h: &mut Held, say: Say, from: f64, to: f64) -> Res<()> {
     while h.0.len() > had { let m = h.0.pop().unwrap_or_default(); let _ = sh("umount", &[&m]); } let _ = fs::remove_dir_all(format!("{at}/var/tmp/astra")); missed(at)
 }
 fn missed(at: &str) -> Res<()> { LATER.store(true, std::sync::atomic::Ordering::SeqCst); put(&format!("{at}/{AGAIN}"), b"protontnu\n") }
+/// The drives with a disc in them: sr0, sr1…
+fn discs(dev: &str) -> Vec<std::path::PathBuf> { let mut v: Vec<_> = fs::read_dir(dev).into_iter().flatten().flatten().filter(|x| x.file_name().to_str().and_then(|n| n.strip_prefix("sr")).is_some_and(|n| !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit()))).map(|x| x.path()).collect(); v.sort(); v }
 fn beside(at: &str, h: &mut Held, say: Say, from: f64, to: f64) -> Res<()> {
     // the stick is our image as it is, or a FAT one with the files of the image on it
     let mut stick = None; let side = format!("{WORK}/stick"); let mut fat = Held(vec![]); for d in disk::all().into_iter().filter(|d| d["stick"] == true) {
@@ -224,6 +234,8 @@ fn beside(at: &str, h: &mut Held, say: Say, from: f64, to: f64) -> Res<()> {
         for p in d["parts"].as_array().into_iter().flatten().filter(|p| p["fs"] == "fat") { let dir = match p["at"].as_str().filter(|a| !a.is_empty()) { Some(a) => a.to_string(), None => { if fat.mount(p["dev"].as_str().unwrap_or(""), &side, &["-t", "vfat", "-o", "ro"]).is_err() { continue; } side.clone() } }; let l: Vec<disks::iso::Entry> = fs::read_dir(format!("{dir}/packs")).into_iter().flatten().flatten().filter_map(|x| Some(disks::iso::Entry { name: x.file_name().to_string_lossy().into(), at: 0, size: x.metadata().ok()?.len() })).collect(); if l.iter().any(|x| x.name == "list") { stick = Some((None, format!("{dir}/packs"), l)); break; } let _ = fat.free(); }
         if stick.is_some() { break; }
     }
+    // or a disc in a drive (disk::all leaves those out: nothing can be installed on them)
+    if stick.is_none() { stick = discs("/dev").into_iter().find_map(|n| { let f = File::open(n).ok()?; let l = disks::iso::folder(&f, "ASTRAOS", "packs")?; l.iter().any(|x| x.name == "list").then(|| (Some(f), String::new(), l)) }); }
     let Some((f, dir_, l)) = stick else { if Path::new(NET).exists() { return net(at, h, say, from, to); } log("install: the stick is not found, no packages beside"); return missed(at); }; /* (the small image on a stick: it is found, and nothing lies on it) */ let Some(list) = l.iter().find(|x| x.name == "list") else { return if Path::new(NET).exists() { net(at, h, say, from, to) } else { Ok(()) } }; let open = |x: &disks::iso::Entry| -> Res<File> { match &f { Some(f) => f.try_clone(), None => File::open(format!("{dir_}/{}", x.name)) }.map_err(e("The stick cannot be read")) }; let b = disks::at(&open(list)?, list.at, list.size as usize);
     let list: Vec<Vec<String>> = String::from_utf8_lossy(&b).lines().map(|l| l.split_whitespace().map(String::from).collect::<Vec<_>>()).filter(|l: &Vec<String>| l.len() == 3).collect(); let all: u64 = list.iter().filter_map(|x| l.iter().find(|y| y.name == x[1])).map(|x| x.size).sum(); let mut done = 0u64; let dir = format!("{at}/var/tmp/astra"); let _ = fs::remove_dir_all(&dir); fs::create_dir_all(&dir).map_err(e("The disk could not be written"))?;
     let half = from + (to - from) * 0.4; let mut names = vec![];
@@ -300,7 +312,12 @@ mod tests {
         let s = "a".repeat(64); let l = |u: &str, f: &str| listed(&format!("{u}\nx {f} {s} 12\n")); assert_eq!(l("https://a.b/packs/", "x.tpkg"), Some(("https://a.b/packs".into(), vec![("x.tpkg".into(), s.clone(), 12)])));
         assert!(l("http://a.b", "x.tpkg").is_none() && l("https://a.b", "../x").is_none() && l("https://a.b", ".x").is_none()); assert!(listed("https://a.b\n").is_none() && listed("").is_none() && listed("https://a.b\nx y 12\n").is_none());
     }
-#[test] fn the_trial_stays_behind() { let at = std::env::temp_dir().join(format!("astra-untried-{}", std::process::id())); let g = at.join("var/lib/gfx"); fs::create_dir_all(&g).unwrap(); fs::write(g.join("trying"), "k").unwrap(); fs::write(at.join("var/lib/other"), "k").unwrap(); untried(at.to_str().unwrap()); assert!(!g.exists() && at.join("var/lib/other").exists()); fs::remove_dir_all(&at).unwrap(); }
+#[test] fn what_the_kernel_says() {
+        let x = copied("files: 120 4000\nbytes: 500 1000\nnow: /usr/lib/a b.so\n", 0.0, 0.5).unwrap(); assert_eq!((&x["bytes"], &x["files"], x["now"].as_str(), x["part"].as_f64()), (&json!([500, 1000]), &json!([120, 4000]), Some("/usr/lib/a b.so"), Some(0.25)));
+        assert_eq!(copied("files: 9 9\nbytes: 7 7\nnow: \n", 0.0, 0.5).unwrap()["text"], "Writing the last data to the disk"); for t in ["", "files: 1\nbytes: 1 2\n", "files: 0 0\nbytes: 0 0\nnow: \n"] { assert!(copied(t, 0.0, 1.0).is_none()); }
+    }
+    #[test] fn drives_with_a_disc() { let d = std::env::temp_dir().join(format!("astra-discs-{}", std::process::id())); fs::create_dir_all(&d).unwrap(); for n in ["sr1", "sr0", "sr", "sda", "srx"] { fs::write(d.join(n), "").unwrap(); } assert_eq!(discs(d.to_str().unwrap()), [d.join("sr0"), d.join("sr1")]); fs::remove_dir_all(&d).unwrap(); }
+    #[test] fn the_trial_stays_behind() { let at = std::env::temp_dir().join(format!("astra-untried-{}", std::process::id())); let g = at.join("var/lib/gfx"); fs::create_dir_all(&g).unwrap(); fs::write(g.join("trying"), "k").unwrap(); fs::write(at.join("var/lib/other"), "k").unwrap(); untried(at.to_str().unwrap()); assert!(!g.exists() && at.join("var/lib/other").exists()); fs::remove_dir_all(&at).unwrap(); }
         #[test] fn by_their_names() { assert_eq!(called("/var/tmp/astra/protontnu_11.19.1-r0_x86_64.tpkg"), "Proton"); assert_eq!(called("glibc-runtime-32_24.04.4-r1_x86_64.tpkg"), "glibc (32-bit)"); assert_eq!(called("curl_8_x86_64.tpkg"), "curl"); assert_eq!(some(12, 10), json!([10, 10])); }
     #[test] fn by_their_numbers() { assert!(fstab("aa-1", "bb-2").lines().any(|l| l == "PARTUUID=bb-2 /boot/efi vfat noauto 0 2")); }
     #[test] fn both_groups() { assert_eq!(groups("root:x:0:\nwheel:x:10:ada\nada:x:1000:", "root:x:0:\nwheel:x:10:\nnetdev:x:28:"), "root:x:0:\nwheel:x:10:ada\nada:x:1000:\nnetdev:x:28:\n"); }

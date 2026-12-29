@@ -156,7 +156,7 @@ jobs:
         if: ${{ !cancelled() && steps.image.outcome == 'success' }}
         run: |
           sudo chmod 666 /dev/kvm || true; df -h . | tail -1
-          python3 tools/tryiso.py "out/$FILE.iso" pictures/uefi; [ "$ASTRA_ARCH" != x86_64 ] || python3 tools/tryiso.py "out/$FILE.iso" pictures/bios --bios
+          python3 tools/tryiso.py "out/$FILE.iso" pictures/uefi; [ "$ASTRA_ARCH" != x86_64 ] || { python3 tools/tryiso.py "out/$FILE.iso" pictures/bios --bios; python3 tools/tryiso.py "out/$FILE.iso" pictures/disc --bios --cd; }
       # beside another system: it has to start afterwards, with all of its files
       - name: Can it be installed beside Windows?
         id: beside

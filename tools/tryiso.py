@@ -2,11 +2,12 @@
 """Installs astraOS from an ISO on an empty disk, as a person would do it, and
 starts the disk without the ISO.
 
-    tools/tryiso.py FILE.iso PICTURES [--bios | --beside] [--keep DISK] [--slow]
+    tools/tryiso.py FILE.iso PICTURES [--bios | --beside] [--cd] [--keep DISK] [--slow]
 
 The computer is QEMU (with KVM if there is one), the stick is a USB one, and the
 buttons are pressed with a mouse. It ends well only if the installed disk starts
 by itself and shows its first screen. Pictures of every page are left in PICTURES.
+With --cd the image is a disc in a drive and not a stick.
 With --net the computer has a network (for the image of build.py --net); MEM=5G is its memory.
 With --beside there is something like Windows on the disk (tools/windisk.py): it
 has to be able to start afterwards, by choice and by itself, and to have its files.
@@ -94,7 +95,7 @@ def main():
         m = Machine(d, ["-drive", f"if=none,id=i,file={iso},format=raw,readonly=on", "-device", "virtio-blk-pci,drive=i,bootindex=0"], uefi)
         try: there(m, "language", 30000, 60 * slow); m.key("ret"); time.sleep(3 * slow); shot(m, "home"); return
         finally: m.stop(); shutil.copyfile(d + "/serial.txt", out + "/serial.txt"); shutil.rmtree(d, ignore_errors=True)
-    m = Machine(d, ["-drive", f"if=none,id=i,file={iso},format=raw,snapshot=on", "-device", "usb-storage,drive=i,removable=on,bootindex=0" if KVM else "virtio-blk-pci,drive=i,bootindex=0" if ARM else "ide-hd,drive=i,bootindex=0"] + drive, uefi)
+    m = Machine(d, ["-drive", f"if=none,id=i,file={iso},format=raw,snapshot=on", "-device", "ide-cd,drive=i,bootindex=0" if "--cd" in a else "usb-storage,drive=i,removable=on,bootindex=0" if KVM else "virtio-blk-pci,drive=i,bootindex=0" if ARM else "ide-hd,drive=i,bootindex=0"] + drive, uefi)
     try:
         cx, cy = W / 2, H / 2; nxt = lambda: m.click(cx + 350 - 38 - 50, cy + 300 - 24 - 17)
         there(m, "language", 30000, 60 * slow); m.key("ret"); time.sleep(3 * slow); shot(m, "home")
